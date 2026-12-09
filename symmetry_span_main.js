@@ -24,7 +24,21 @@
                 // In case of problems, feel free to contact me :)
 
   //----------------------------------------------------------------------
-  var repo_site = "https://kazinka.github.io/Symmetry-Span/"
+  // Image host. The Qualtrics loader sets window.TASK_BASE_URL before this file runs.
+  var repo_site = "https://kelvinlim.github.io/Symmetry-Span/";
+  if (typeof window !== "undefined" && window.TASK_BASE_URL) {
+    repo_site = window.TASK_BASE_URL;
+  }
+  if (repo_site.charAt(repo_site.length - 1) !== "/") {
+    repo_site += "/";
+  }
+
+  // Set by the Playwright harness only. Survey links must not set this.
+  if (typeof window !== "undefined" && window.__TASK_SHORT__ === true) {
+    minSetSize = 3;
+    maxSetSize = 3;
+    repSet = 1;
+  }
 
   var setSizes = []    // different set sizes
   for (var i = minSetSize; i<= maxSetSize; i++){

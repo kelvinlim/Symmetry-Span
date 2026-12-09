@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mock Qualtrics</title>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; }
+    #survey { padding: 16px; }
+    #NextButton { font-size: 18px; padding: 12px 24px; }
+  </style>
+</head>
+<body>
+  <div id="survey">
+    <div id="QID1">
+      <p>Please complete the task below.</p>
+    </div>
+    <button id="NextButton" type="button">Next</button>
+  </div>
+  <script>
+    // Stand-in for the jQuery Qualtrics already provides. Records ajax options
+    // so tests can confirm scripts are cached (no getScript cache-buster).
+    window.__ajaxCalls = [];
+    window.__embedded = {};
+    window.__events = [];
+    window.jQuery = window.$ = {
+      ajax: function (opt) {
+        window.__ajaxCalls.push({
+          url: opt.url,
+          cache: opt.cache,
+          dataType: opt.dataType,
+          timeout: opt.timeout
+        });
+        var finished = false;
+        var timer = null;
+        function finish(kind) {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          if (kind === "ok") {
+            if (opt.success) opt.success();
+          } else if (opt.error) {
+            opt.error(null, kind);
+          }
+        }
+        if (opt.timeout) {
+          timer = setTimeout(function () { finish("timeout"); }, opt.timeout);
+        }
+        var script = document.createElement("script");
+        script.src = opt.url;
+        script.onload = function () { finish("ok"); };
+        script.onerror = function () { finish("error"); };
+        document.head.appendChild(script);
+      }
+    };
+    window.Qualtrics = {
+      SurveyEngine: {
+        setEmbeddedData: function (key, value) {
+          window.__embedded[key] = value;
+          window.__events.push({ type: "embedded", key: key, bytes: String(value).length });
+        }
+      }
+    };
+    var question = {
+      questionId: "QID1",
+      hideNextButton: function () {
+        document.getElementById("NextButton").style.visibility = "hidden";
+        window.__nextHidden = true;
+      },
+      showNextButton: function () {
+        document.getElementById("NextButton").style.visibility = "visible";
+        window.__nextHidden = false;
+      },
+      clickNextButton: function () {
+        window.__nextClicked = true;
+        document.getElementById("NextButton").click();
+      }
+    };
+    var params = new URLSearchParams(location.search);
+    if (params.get("short") === "1") window.__TASK_SHORT__ = true;
+    var timeout = Number(params.get("timeout"));
+    if (timeout > 0) window.__TASK_LOAD_TIMEOUT_MS__ = timeout;
+    var file = params.get("task") === "spatial"
+      ? "/symmetry_span-qualtrics.js"
+      : "/grid_trail_AB-qualtrics.js";
+    fetch(file).then(function (res) { return res.text(); }).then(function (code) {
+      var fn = new Function(code);
+      fn.call(question);
+    }).catch(function (err) {
+      var p = document.createElement("p");
+      p.id = "harness-error";
+      p.textContent = String(err);
+      document.body.insertBefore(p, document.body.firstChild);
+    });
+  </script>
+</body>
+</html>

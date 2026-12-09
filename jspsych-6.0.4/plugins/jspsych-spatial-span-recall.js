@@ -80,22 +80,27 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
       return Math.round(Math.sqrt(Math.pow(xDist,2) + Math.pow(yDist,2))*1000)/1000
     }
 
-    recordClick = function(data){
+    var fastTap = typeof jsPsych.pluginAPI.bindFastTap === "function" && typeof jsPsych.pluginAPI.now === "function";
+    var start_time = 0;
+    function responseNow() {
+      return fastTap ? jsPsych.pluginAPI.now() : Date.now();
+    }
+
+    function recordResponse(data){
       var tt = data.getAttribute('id')
       var div = document.getElementById(tt);
-      var tt = ("#"+tt)
+      var ttSel = ("#"+tt)
       nRecalled += 1
       div.innerHTML = nRecalled
-      display_element.querySelector(tt).className += '-responded';
+      display_element.querySelector(ttSel).className += '-responded';
       recalledGrid.push(data.getAttribute('data-choice'));
-      console.log(recalledGrid)
-      ttArray.push(tt)
+      ttArray.push(ttSel)
       divArray.push(div)
-      const clickTime = Date.now() - start_time;
+      var clickTime = responseNow() - start_time;
       timeRT.push(clickTime);
     }
 
-    clearSpace = function(){
+    function clearSpace(){
       if (nRecalled>0){
       recalledGrid = recalledGrid.slice(0, (recalledGrid.length-1))
       console.log(recalledGrid)
@@ -134,61 +139,45 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
 
     paper_size = grid*trial.size_cells;
 
-    display_element.innerHTML = `
-      <div style="font-size:24; margin-bottom: 40">
-        \ RECALL
-      </div>
-    `
-    display_element.innerHTML += `
-      <div 
-        id="jspsych-html-button-response-btngroup" 
-        style= "position: relative; width:${paper_size}px; height:${paper_size}px; margin-left: 10px"
-      />
-    `;
-    var paper = display_element.querySelector("#jspsych-html-button-response-btngroup");
-
+    var cellHtml = "";
     for (var i=0; i<matrix.length; i++){
-    paper.innerHTML += `
-      <div 
-        class="jspsych-btn-grid" 
-        style="position: absolute; top:${matrix[i][0]*(trial.size_cells-3)}px; left:${matrix[i][1]*(trial.size_cells-3)}px;"; 
-        id="jspsych-spatial-span-grid-button-${i}" 
-        data-choice="${i}" 
-        onclick="recordClick(this)"
-      >
-        ${nothing}
-      </div>
-    `
-
+      cellHtml += '<div class="jspsych-btn-grid" style="position: absolute; top:' +
+        (matrix[i][0] * (trial.size_cells - 3)) + 'px; left:' +
+        (matrix[i][1] * (trial.size_cells - 3)) + 'px;" id="jspsych-spatial-span-grid-button-' +
+        i + '" data-choice="' + i + '" role="button">' + nothing + '</div>';
     }
 
-    //display_element.innerHTML += '<div class="jspsych-btn-numpad" style="display: inline-block; position: relative; left:-42.5px;  margin:'+10+' '+0+'" id="jspsych-html-button-response-button-clear" onclick="blankSpace(this)">Blank</div>';
+    // One write, with real closing tags. The old self-closing grid div plus
+    // innerHTML += rebuilt the cells (and dropped listeners) on every append.
+    display_element.innerHTML =
+      '<div style="font-size:24px; margin-bottom: 40px;">RECALL</div>' +
+      '<div id="jspsych-html-button-response-btngroup" style="position: relative; width:' +
+      paper_size + 'px; height:' + paper_size + 'px; margin: 0 auto; touch-action: manipulation;">' +
+      cellHtml + '</div>' +
+      '<div class="jspsych-btn-numpad" style="display: inline-block; margin-top:30px; margin-right:10px; width:110px" id="jspsych-html-button-response-button-clear" role="button">Backspace</div>' +
+      '<div class="jspsych-btn-numpad" style="display: inline-block; margin-top:30px; margin-left:10px; width:110px" id="jspsych-html-button-response-button" role="button">Continue</div>';
 
-    //display_element.innerHTML += '<div></n></div>'
-    display_element.innerHTML += `
-      <div 
-        class="jspsych-btn-numpad" 
-        style="display: inline-block; margin-top:${30}px; margin-right:${10}px; width: ${110}px" 
-        id="jspsych-html-button-response-button-clear" 
-        onclick="clearSpace(this)"
-      >
-        Backspace
-      </div>
-    `;
+    var recallCells = display_element.querySelectorAll(".jspsych-btn-grid");
+    for (var r = 0; r < recallCells.length; r++) {
+      (function(cell) {
+        var respond = function() { recordResponse(cell); };
+        if (fastTap) {
+          jsPsych.pluginAPI.bindFastTap(cell, respond);
+        } else {
+          cell.addEventListener("click", respond);
+        }
+      })(recallCells[r]);
+    }
+    var clearBtn = display_element.querySelector("#jspsych-html-button-response-button-clear");
+    if (fastTap) {
+      jsPsych.pluginAPI.bindFastTap(clearBtn, function() { clearSpace(); });
+    } else {
+      clearBtn.addEventListener("click", function() { clearSpace(); });
+    }
 
-    display_element.innerHTML += `
-      <div 
-        class="jspsych-btn-numpad" 
-        style="display: inline-block; margin-top:${30}px; margin-left: ${10}px; width: ${110}px" 
-        id="jspsych-html-button-response-button"
-      >
-        Continue
-      </div>
-    `;
-
-
-    var start_time = Date.now();
-    display_element.querySelector('#jspsych-html-button-response-button').addEventListener('click', function(e){
+    start_time = responseNow();
+    var continueBtn = display_element.querySelector('#jspsych-html-button-response-button');
+    var finishRecall = function() {
       var acc = 0
       for (var i=0; i<correctGrid.length; i++){
         var id = indexOfArray(correctGrid[i], matrix)
@@ -207,7 +196,12 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
       choice = 0
       console.log(indexOfArray(correctGrid[1], matrix), recalledGrid[1])
       after_response(acc);
-    });
+    };
+    if (fastTap) {
+      jsPsych.pluginAPI.bindFastTap(continueBtn, finishRecall);
+    } else {
+      continueBtn.addEventListener("click", finishRecall);
+    }
 
     var response = {
       rt: null,
@@ -221,7 +215,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
     function after_response(choice) {
 
       // measure rt
-      var end_time = Date.now();
+      var end_time = responseNow();
       var rt = end_time - start_time;
       var choiceRecord = choice;
       response.button = choice;
@@ -266,7 +260,10 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
         stimuli: correctArray,
         distance: Distance,
         timeRT,
-        accuracy: response.button}
+        accuracy: response.button,
+        rt_event: fastTap ? "pointerdown" : "click",
+        rt_clock: fastTap ? "performance.now" : "Date.now"
+      }
 
       // move on to the next trial
       jsPsych.finishTrial(trial_data);

@@ -11,7 +11,8 @@
    display: flex;
    flex-direction: column;
    overflow-y: auto;
-
+   touch-action: manipulation;
+   -webkit-text-size-adjust: 100%;
  }
 
  .jspsych-display-element:focus {
@@ -41,7 +42,9 @@
 
 /* fonts and type */
 
-@import url(https://fonts.googleapis.com/css?family=Open+Sans:400italic,700italic,400,700);
+/* Open Sans was loaded with @import. A blocked fonts.googleapis.com
+   request (common in in-app browsers) can stall the whole stylesheet.
+   Arial is the next family in the stack below. */
 
 /*html { 16px; } */
 
@@ -90,6 +93,10 @@
   color: #333;
   background-color: #fff;
   border-color: #ccc;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .jspsych-btn-numpad:hover {
@@ -122,6 +129,10 @@
   color: #333;
   background-color: #fff;
   border-color: #ccc;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .jspsych-btn-grid {
@@ -136,6 +147,12 @@
   text-align: center;
   vertical-align: middle;
   line-height: 64px;
+  box-sizing: content-box;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  background: #fff;
 }
 
 .jspsych-btn-cover {
@@ -191,6 +208,29 @@
 
 .jspsych-btn-grid:hover {
   background: rgba(220,0,0,0.3);
+}
+
+.jspsych-btn-grid:active {
+  background: rgba(220,0,0,0.3);
+}
+
+/* Touch browsers keep :hover after a tap, so a cell stays looking selected.
+   This block is after the :hover rules so it wins on coarse pointers. */
+@media (hover: none), (pointer: coarse) {
+  .jspsych-btn-grid:hover {
+    background: #fff;
+  }
+  .jspsych-btn:hover,
+  .jspsych-btn-numpad:hover {
+    background-color: #fff;
+    border-color: #ccc;
+  }
+  .jspsych-btn-grid,
+  .jspsych-btn,
+  .jspsych-btn-numpad,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .jspsych-btn-grid-responded{

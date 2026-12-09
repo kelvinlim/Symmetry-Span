@@ -88,17 +88,24 @@ jsPsych.plugins.instructions = (function() {
 
     var last_page_update_time = start_time;
 
-    function btnListener(evt){
-    	evt.target.removeEventListener('click', btnListener);
-    	if(this.id === "jspsych-instructions-back"){
-    		back();
-    	}
-    	else if(this.id === 'jspsych-instructions-next'){
-    		next();
-    	}
+    var navLocked = false;
+
+    function bindInstructionButton(el, fn) {
+      if (!el) return;
+      var go = function() {
+        if (navLocked) return;
+        navLocked = true;
+        fn();
+      };
+      if (jsPsych.pluginAPI.bindFastTap) {
+        jsPsych.pluginAPI.bindFastTap(el, go);
+      } else {
+        el.addEventListener('click', go);
+      }
     }
 
     function show_current_page() {
+      navLocked = false;
       let pagenum_display = "";
       if(trial.show_page_number) {
           pagenum_display = "Page "+(current_page+1)+"/"+trial.pages.length;
@@ -122,10 +129,10 @@ jsPsych.plugins.instructions = (function() {
         display_element.innerHTML += nav_html;
 
         if (current_page != 0 && trial.allow_backward) {
-          display_element.querySelector('#jspsych-instructions-back').addEventListener('click', btnListener);
+          bindInstructionButton(display_element.querySelector('#jspsych-instructions-back'), back);
         }
 
-        display_element.querySelector('#jspsych-instructions-next').addEventListener('click', btnListener);
+        bindInstructionButton(display_element.querySelector('#jspsych-instructions-next'), next);
       } else if (trial.show_page_number && trial.pages.length > 1) {
           // page numbers for non-mouse navigation
           display_element.innerHTML += "<div class='jspsych-instructions-pagenum'>"+

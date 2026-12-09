@@ -55,19 +55,33 @@ jsPsych.plugins.fullscreen = (function() {
     } else {
       if(trial.fullscreen_mode){
         display_element.innerHTML = trial.message + '<button id="jspsych-fullscreen-btn" class="jspsych-btn">'+trial.button_label+'</button>';
-        var listener = display_element.querySelector('#jspsych-fullscreen-btn').addEventListener('click', function() {
+        var enterFullscreen = function() {
           var element = document.documentElement;
-          if (element.requestFullscreen) {
-            element.requestFullscreen();
-          } else if (element.mozRequestFullScreen) {
-            element.mozRequestFullScreen();
-          } else if (element.webkitRequestFullscreen) {
-            element.webkitRequestFullscreen();
-          } else if (element.msRequestFullscreen) {
-            element.msRequestFullscreen();
-          }
+          // iPhone has no Fullscreen API. A throw or a rejected promise used
+          // to skip endTrial and leave the participant on this button.
+          try {
+            var req = null;
+            if (element.requestFullscreen) {
+              req = element.requestFullscreen();
+            } else if (element.mozRequestFullScreen) {
+              req = element.mozRequestFullScreen();
+            } else if (element.webkitRequestFullscreen) {
+              req = element.webkitRequestFullscreen();
+            } else if (element.msRequestFullscreen) {
+              req = element.msRequestFullscreen();
+            }
+            if (req && typeof req.then === "function") {
+              req.then(function(){}, function(){});
+            }
+          } catch (err) {}
           endTrial();
-        });
+        };
+        var fsBtn = display_element.querySelector('#jspsych-fullscreen-btn');
+        if (jsPsych.pluginAPI.bindFastTap) {
+          jsPsych.pluginAPI.bindFastTap(fsBtn, enterFullscreen);
+        } else {
+          fsBtn.addEventListener('click', enterFullscreen);
+        }
       } else {
         if (document.exitFullscreen) {
           document.exitFullscreen();

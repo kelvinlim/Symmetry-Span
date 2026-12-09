@@ -41,7 +41,14 @@ window.jsPsych = (function() {
     window.AudioContext = webkitAudioContext;
   }
   // end patch
-  core.webaudio_context = (typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined') ? new AudioContext() : null;
+  // These tasks do not play sound. Some iOS and in-app webviews throw from
+  // `new AudioContext()` outside a user gesture, which aborted jspsych.js
+  // and left the Qualtrics page blank with Next hidden.
+  try {
+    core.webaudio_context = (typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined') ? new AudioContext() : null;
+  } catch (audioErr) {
+    core.webaudio_context = null;
+  }
 
   // enumerated variables for special parameter types
   core.ALL_KEYS = 'allkeys';
@@ -2397,7 +2404,57 @@ jsPsych.pluginAPI = (function() {
 	  module.hardwareConnected = true;
   })
 
+  // Monotonic clock for response times. Falls back to Date when
+  // performance.now is missing (very old webviews).
+  module.now = function() {
+    if (typeof performance !== "undefined" && typeof performance.now === "function") {
+      return performance.now();
+    }
+    return (new Date()).getTime();
+  };
 
+  // Clicks that the browser synthesizes after a touch can land on the NEXT
+  // trial, because pointerdown already ended this one. Swallow those clicks.
+  // pointerdown itself is never swallowed, so a fast second tap still counts.
+  var suppressClicksUntil = 0;
+  var clickSuppressorInstalled = false;
+  function installClickSuppressor() {
+    if (clickSuppressorInstalled || typeof document === "undefined") return;
+    clickSuppressorInstalled = true;
+    document.addEventListener("click", function(e) {
+      if (module.now() < suppressClicksUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
+  // Respond on pointerdown so iOS/WebView click delay is not part of the
+  // reaction time and is not felt as a lag. `handler` is called once per
+  // gesture. A later compatibility click is ignored.
+  module.bindFastTap = function(el, handler) {
+    if (!el || typeof handler !== "function") return;
+    installClickSuppressor();
+    function invoke(e) {
+      if (!e) return;
+      if (e.isPrimary === false) return;
+      if (e.pointerType === "mouse" && typeof e.button === "number" && e.button !== 0) return;
+      if (e.cancelable && typeof e.preventDefault === "function") {
+        e.preventDefault();
+      }
+      suppressClicksUntil = module.now() + 700;
+      handler(e);
+    }
+    if (typeof window.PointerEvent === "function") {
+      el.addEventListener("pointerdown", invoke, { passive: false });
+    } else {
+      el.addEventListener("touchstart", invoke, { passive: false });
+      el.addEventListener("mousedown", function(e) {
+        if (module.now() < suppressClicksUntil) return;
+        invoke(e);
+      });
+    }
+  };
 
   return module;
 })();

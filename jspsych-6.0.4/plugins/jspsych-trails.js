@@ -82,59 +82,53 @@ jsPsych.plugins["trails"] = (function() {
       return Math.round(Math.sqrt(Math.pow(xDist,2) + Math.pow(yDist,2))*1000)/1000
     }
 
-    recordClick = function(div, gridIndex){
-      const boxValue = trial.random_order[gridIndex];
-      const expectedValue = trial.correct_order[nResponse];
-      const expectedGridIndex = trial.random_order.indexOf(expectedValue);
-      const gridCoord = indexToCoordinates(gridIndex);
-      const expectedGridCoord = indexToCoordinates(expectedGridIndex);
-      const distance = coordDistance(gridCoord,expectedGridCoord);
-      const clickTime =  Date.now() - startTime;
+    // Clock is started after the grid is on screen (see below).
+    var startTime = 0;
+    var fastTap = typeof jsPsych.pluginAPI.bindFastTap === "function" && typeof jsPsych.pluginAPI.now === "function";
+
+    function responseNow() {
+      return fastTap ? jsPsych.pluginAPI.now() : Date.now();
+    }
+
+    function recordResponse(div, gridIndex) {
+      var boxValue = trial.random_order[gridIndex];
+      var expectedValue = trial.correct_order[nResponse];
+      var expectedGridIndex = trial.random_order.indexOf(expectedValue);
+      var gridCoord = indexToCoordinates(gridIndex);
+      var expectedGridCoord = indexToCoordinates(expectedGridIndex);
+      var distance = coordDistance(gridCoord, expectedGridCoord);
+      var clickTime = responseNow() - startTime;
 
       if (expectedValue === boxValue) {
         nResponse += 1
-        var tt = `#${div.getAttribute('id')}`
-        display_element.querySelector(tt).className += '-responded';
+        var tt = "#" + div.getAttribute("id")
+        display_element.querySelector(tt).className += "-responded";
         selectedGrid.push(boxValue);
-        console.log(selectedGrid)
-        
+
         ttArray.push(tt)
         divArray.push(div)
         timeRT.push(clickTime)
-        document.getElementById("message-box").innerText=''
+        document.getElementById("message-box").innerText = ""
         if (nResponse === trial.correct_order.length) {
-          console.log('Last Box!')
-          console.dir(missBoxValue)
-          //end the trial
           after_response()
-        } 
+        }
       } else {
-        //collect information on mistakes made
-        // mistakes.push({
-        //   boxValue,
-        //   expectedValue,
-        //   gridIndex,
-        //   expectedGridIndex,
-        //   distance,
-        // })
-
         missBoxValue.push(boxValue)
         missExpectedValue.push(expectedValue)
         missGridIndex.push(gridIndex)
         missExpectedGridIndex.push(expectedGridIndex)
         missDistance.push(distance)
         missTimeRT.push(clickTime)
-      
-        //send message that they have made a mistake and what number they were on
-        const preamble = 'Wrong choice,';
-        const suggestion = nResponse === 0 ?
-          `start with "${expectedValue}".` :
-          `<br/> what comes after "${trial.correct_order[nResponse - 1]}"?`;
-        document.getElementById("message-box").innerHTML= `${preamble} ${suggestion}`;
+
+        var preamble = "Wrong choice,";
+        var suggestion = nResponse === 0 ?
+          'start with "' + expectedValue + '".' :
+          '<br/> what comes after "' + trial.correct_order[nResponse - 1] + '"?';
+        document.getElementById("message-box").innerHTML = preamble + " " + suggestion;
       }
     }
-    
-    
+
+
     var matrix = [];
     for (var i=0; i<gridSize; i++){
       m1 = i;
@@ -145,53 +139,46 @@ jsPsych.plugins["trails"] = (function() {
     };
 
     paper_size = gridSize*trial.size_cells;
-  
-    display_element.innerHTML = `
-      <div style="font-size: 24px">
-        GO!
-        <div id="message-box" style="font-size: 18px; color: firebrick; min-height: 60px; margin: 10px;" />
-      </div>
-      <div 
-        id="jspsych-html-button-response-btngroup" 
-        style= "position: relative; width: ${paper_size}px; height: ${paper_size}px; margin-left: 10px"
-      />
-    `
 
-    var paper = display_element.querySelector("#jspsych-html-button-response-btngroup");
-
+    var cellHtml = "";
     for (var i=0; i<matrix.length; i++) {
-      paper.innerHTML += `
-        <div
-          class="jspsych-btn-grid"
-          style="position: absolute; top:${matrix[i][0]*(trial.size_cells-3)}px; left:${matrix[i][1]*(trial.size_cells-3)}px;"
-          id="jspsych-spatial-span-grid-button-${i}"
-          onclick="recordClick(this,${i})"
-        >
-          ${trial.random_order[i]}
-        </div>
-      `;
+      cellHtml += '<div class="jspsych-btn-grid" style="position: absolute; top:' +
+        (matrix[i][0] * (trial.size_cells - 3)) + 'px; left:' +
+        (matrix[i][1] * (trial.size_cells - 3)) + 'px;" id="jspsych-spatial-span-grid-button-' +
+        i + '" data-choice="' + i + '" role="button">' + trial.random_order[i] + '</div>';
     }
-    // display_element.innerHTML += `
-    //   <div 
-    //     class="jspsych-btn-numpad" 
-    //     style="display: inline-block; margin: ${30}px ${30}px;" 
-    //     id="jspsych-html-button-response-button"
-    //   >
-    //     Done
-    //   </div>
-    // `;
 
-    var startTime = Date.now();
-    
-    //remove the done button?
-    display_element.querySelector('#jspsych-html-button-response-button').addEventListener('click', function(e){
-      console.log(nResponse)
-      after_response();
-    });
+    // Closed divs. A self-closing <div /> is not a void element, so the old
+    // markup nested the grid inside the message on some parsers.
+    display_element.innerHTML =
+      '<div style="font-size: 24px">GO!' +
+      '<div id="message-box" style="font-size: 18px; color: firebrick; min-height: 60px; margin: 10px;"></div>' +
+      '</div>' +
+      '<div id="jspsych-html-button-response-btngroup" style="position: relative; width: ' +
+      paper_size + 'px; height: ' + paper_size + 'px; margin: 0 auto; touch-action: manipulation;">' +
+      cellHtml + '</div>';
+
+    // There is no Done button. The old listener called addEventListener on
+    // null and threw on every trial. The trial ends on the last correct cell.
+
+    startTime = responseNow();
+
+    var cells = display_element.querySelectorAll(".jspsych-btn-grid");
+    for (var c = 0; c < cells.length; c++) {
+      (function(cell) {
+        var gridIndex = Number(cell.getAttribute("data-choice"));
+        var respond = function() { recordResponse(cell, gridIndex); };
+        if (fastTap) {
+          jsPsych.pluginAPI.bindFastTap(cell, respond);
+        } else {
+          cell.addEventListener("click", respond);
+        }
+      })(cells[c]);
+    }
     
     function after_response() {
       // measure rt
-      var endTime = Date.now();
+      var endTime = responseNow();
       var rt = endTime - startTime;
     
       // after a valid response, the stimulus will have the CSS class 'responded'
@@ -223,17 +210,20 @@ jsPsych.plugins["trails"] = (function() {
     
       // gather the data to store for the trial
       var trial_data = {
-        rt,
+        rt: rt,
         randomOrder: trial.random_order,
-        timeRT,
-        missBoxValue,
-        missExpectedValue,
-        missGridIndex,
-        missExpectedGridIndex,
-        missDistance,
-        missTimeRT,
+        timeRT: timeRT,
+        missBoxValue: missBoxValue,
+        missExpectedValue: missExpectedValue,
+        missGridIndex: missGridIndex,
+        missExpectedGridIndex: missExpectedGridIndex,
+        missDistance: missDistance,
+        missTimeRT: missTimeRT,
         gridSize: trial.grid_size,
-        trailsType: trial.trails_type
+        trailsType: trial.trails_type,
+        // See README. time_elapsed (added by jsPsych) is still Date-based.
+        rt_event: fastTap ? "pointerdown" : "click",
+        rt_clock: fastTap ? "performance.now" : "Date.now"
       }
     
       // move on to the next trial

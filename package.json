@@ -1,0 +1,13 @@
+{
+  "name": "symmetry-span",
+  "private": true,
+  "scripts": {
+    "build": "node build.js",
+    "test:embedded": "node test/unit/embedded-data.js",
+    "test:browser": "playwright test",
+    "test": "node test/unit/embedded-data.js && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}
