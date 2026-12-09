@@ -41,7 +41,14 @@ window.jsPsych = (function() {
     window.AudioContext = webkitAudioContext;
   }
   // end patch
-  core.webaudio_context = (typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined') ? new AudioContext() : null;
+  // These tasks do not play sound. Some iOS and in-app webviews throw from
+  // `new AudioContext()` outside a user gesture, which aborted jspsych.js
+  // and left the Qualtrics page blank with Next hidden.
+  try {
+    core.webaudio_context = (typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined') ? new AudioContext() : null;
+  } catch (audioErr) {
+    core.webaudio_context = null;
+  }
 
   // enumerated variables for special parameter types
   core.ALL_KEYS = 'allkeys';
@@ -2397,7 +2404,132 @@ jsPsych.pluginAPI = (function() {
 	  module.hardwareConnected = true;
   })
 
+  // Monotonic clock for response times. Falls back to Date when
+  // performance.now is missing (very old webviews).
+  module.now = function() {
+    if (typeof performance !== "undefined" && typeof performance.now === "function") {
+      return performance.now();
+    }
+    return (new Date()).getTime();
+  };
 
+  // Clicks that the browser synthesizes after a touch can land on the next
+  // trial. Swallow those clicks. The tap itself is accepted on pointerup.
+  var suppressClicksUntil = 0;
+  var clickSuppressorInstalled = false;
+  function installClickSuppressor() {
+    if (clickSuppressorInstalled || typeof document === "undefined") return;
+    clickSuppressorInstalled = true;
+    document.addEventListener("click", function(e) {
+      if (module.now() < suppressClicksUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
+
+  var TAP_SLOP_PX = 12;
+  // A second press this close to a control that has already been removed is
+  // the rest of a double-tap, not a new answer. Grid cells stay in the page,
+  // so a fast move to the next square is not treated as a double-tap.
+  var REPEAT_TAP_MS = 400;
+  var REPEAT_TAP_PX = 36;
+  var lastCommittedTap = null;
+
+  function pointOf(e) {
+    return {
+      x: (e && typeof e.clientX === "number") ? e.clientX : 0,
+      y: (e && typeof e.clientY === "number") ? e.clientY : 0
+    };
+  }
+
+  function pointDist(a, b) {
+    var dx = a.x - b.x;
+    var dy = a.y - b.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function isRepeatOnReplacement(e) {
+    if (!lastCommittedTap || !lastCommittedTap.el) return false;
+    if (typeof document !== "undefined" && document.contains(lastCommittedTap.el)) return false;
+    if (module.now() - lastCommittedTap.time >= REPEAT_TAP_MS) return false;
+    return pointDist(pointOf(e), lastCommittedTap) < REPEAT_TAP_PX;
+  }
+
+  // A tap is pointerdown plus pointerup without leaving a 12px box. The
+  // handler receives { tapTime }, the pointerdown clock, so a scroll or an
+  // abandoned press is not a response and the stored RT is still the press.
+  module.bindFastTap = function(el, handler) {
+    if (!el || typeof handler !== "function") return;
+    installClickSuppressor();
+    var gesture = null;
+
+    function commit(g) {
+      lastCommittedTap = { time: g.time, x: g.x, y: g.y, el: el };
+      suppressClicksUntil = module.now() + 700;
+      handler({ tapTime: g.time, target: el });
+    }
+
+    function begin(e) {
+      if (!e || e.isPrimary === false) return;
+      if (e.pointerType === "mouse" && typeof e.button === "number" && e.button !== 0) return;
+      if (isRepeatOnReplacement(e)) {
+        if (e.cancelable && typeof e.preventDefault === "function") e.preventDefault();
+        return;
+      }
+      if (e.cancelable && typeof e.preventDefault === "function") e.preventDefault();
+      var p = pointOf(e);
+      gesture = {
+        id: (typeof e.pointerId === "number") ? e.pointerId : null,
+        x: p.x,
+        y: p.y,
+        time: module.now(),
+        cancelled: false
+      };
+      if (el.setPointerCapture && typeof e.pointerId === "number") {
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    }
+
+    function move(e) {
+      if (!gesture || gesture.cancelled || !e) return;
+      if (gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      if (pointDist(pointOf(e), gesture) > TAP_SLOP_PX) gesture.cancelled = true;
+    }
+
+    function finish(e) {
+      if (!gesture || !e) return;
+      if (gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      var g = gesture;
+      gesture = null;
+      if (g.cancelled) return;
+      if (pointDist(pointOf(e), g) > TAP_SLOP_PX) return;
+      commit(g);
+    }
+
+    function cancel(e) {
+      if (!gesture) return;
+      if (e && gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      gesture = null;
+    }
+
+    if (typeof window.PointerEvent === "function") {
+      el.addEventListener("pointerdown", begin, { passive: false });
+      el.addEventListener("pointermove", move, { passive: true });
+      el.addEventListener("pointerup", finish, { passive: false });
+      el.addEventListener("pointercancel", cancel, false);
+    } else {
+      el.addEventListener("touchstart", begin, { passive: false });
+      el.addEventListener("touchmove", move, { passive: true });
+      el.addEventListener("touchend", finish, { passive: false });
+      el.addEventListener("touchcancel", cancel, false);
+      el.addEventListener("mousedown", function(e) {
+        if (module.now() < suppressClicksUntil) return;
+        begin(e);
+      });
+      el.addEventListener("mouseup", finish, false);
+    }
+  };
 
   return module;
 })();

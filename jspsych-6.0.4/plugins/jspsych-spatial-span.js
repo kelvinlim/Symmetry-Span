@@ -64,36 +64,25 @@ jsPsych.plugins["spatial-span"] = (function() {
 
     paper_size = gridSize*trial.size_cells;
 
-    display_element.innerHTML = `
-      <div 
-        id="jspsych-html-button-response-btngroup" 
-        style= "position: relative; width: ${paper_size}px; height: ${paper_size}px; margin-left: 10px"
-      >
-      </div>
-    `
-    var paper = display_element.querySelector("#jspsych-html-button-response-btngroup");
-
+    var cells = "";
     for (var i=0; i<matrix.length; i++){
-      paper.innerHTML += `
-        <div 
-          class="jspsych-grid" 
-          style="position: absolute; top:${matrix[i][0]*(trial.size_cells-3)}px; left:${matrix[i][1]*(trial.size_cells-3)}px";
-        >
-          <div class="whiteBox" /div>
-        </div>
-      `;
+      cells += '<div class="jspsych-grid" style="position: absolute; top:' +
+        (matrix[i][0] * (trial.size_cells - 3)) + 'px; left:' +
+        (matrix[i][1] * (trial.size_cells - 3)) + 'px;">' +
+        '<div class="whiteBox"></div></div>';
     }
 
     if (trial.display_red_box){
-      paper.innerHTML += `
-        <div 
-          class="jspsych-grid" 
-          style="position: absolute; top:${red_box[0]*(trial.size_cells-3)}px; left:${red_box[1]*(trial.size_cells-3)}px";
-        >
-          <div class="redBox" /div>
-        </div>
-      `;
+      cells += '<div class="jspsych-grid" style="position: absolute; top:' +
+        (red_box[0] * (trial.size_cells - 3)) + 'px; left:' +
+        (red_box[1] * (trial.size_cells - 3)) + 'px;">' +
+        '<div class="redBox"></div></div>';
     }
+
+    // One write. Repeated innerHTML += reparsed the grid every cell, and
+    // "<div class="whiteBox" /div>" is not a closed element in HTML.
+    display_element.innerHTML = '<div id="jspsych-html-button-response-btngroup" style="position: relative; width: ' +
+      paper_size + 'px; height: ' + paper_size + 'px; margin: 0 auto;">' + cells + '</div>';
 
     var start_time = Date.now();
 

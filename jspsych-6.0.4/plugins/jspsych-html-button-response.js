@@ -112,15 +112,22 @@ jsPsych.plugins["html-button-response"] = (function() {
     }
     display_element.innerHTML = html;
 
-    // start time
-    var start_time = Date.now();
+    // pointerdown + performance.now when the fast-tap helper is present.
+    // accuracy stays the button index string so existing comparisons keep working.
+    var fastTap = typeof jsPsych.pluginAPI.bindFastTap === "function" && typeof jsPsych.pluginAPI.now === "function";
+    var start_time = fastTap ? jsPsych.pluginAPI.now() : Date.now();
 
     // add event listeners to buttons
     for (var i = 0; i < trial.choices.length; i++) {
-      display_element.querySelector('#jspsych-html-button-response-button-' + i).addEventListener('click', function(e){
-        var choice = e.currentTarget.getAttribute('data-choice'); // don't use dataset for jsdom compatibility
-        after_response(choice);
-        })
+      (function(el) {
+        var choice = el.getAttribute('data-choice'); // don't use dataset for jsdom compatibility
+        var respond = function(e) { after_response(choice, e && e.tapTime); };
+        if (fastTap) {
+          jsPsych.pluginAPI.bindFastTap(el, respond);
+        } else {
+          el.addEventListener('click', respond);
+        }
+      })(display_element.querySelector('#jspsych-html-button-response-button-' + i));
     }
 
     // store response
@@ -130,10 +137,11 @@ jsPsych.plugins["html-button-response"] = (function() {
     };
 
     // function to handle responses by the subject
-    function after_response(choice) {
+    function after_response(choice, tapTime) {
 
-      // measure rt
-      var end_time = Date.now();
+      // tapTime is the pointerdown. The handler runs on pointerup, after a
+      // scroll has been rejected, so the stored RT does not include the release.
+      var end_time = (typeof tapTime === "number") ? tapTime : (fastTap ? jsPsych.pluginAPI.now() : Date.now());
       var rt = end_time - start_time;
       response.button = choice;
       response.rt = rt;
@@ -164,7 +172,9 @@ jsPsych.plugins["html-button-response"] = (function() {
       var trial_data = {
         "rt": response.rt,
         "stimulus": trial.stimulus,
-        "accuracy": response.button
+        "accuracy": response.button,
+        "rt_event": fastTap ? "pointerdown" : "click",
+        "rt_clock": fastTap ? "performance.now" : "Date.now"
       };
 
       // clear the display

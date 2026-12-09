@@ -1,2 +1,7 @@
 
 data/WM_symmetry_span__1679326842103.csv
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

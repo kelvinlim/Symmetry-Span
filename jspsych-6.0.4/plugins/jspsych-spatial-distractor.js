@@ -42,12 +42,8 @@ jsPsych.plugins["spatial-distractor"] = (function() {
 
     paper_size = grid*trial.size_cells;
 
-    display_element.innerHTML = `
-      <div 
-        class="jspsych-btn-cover"
-        style= "position: relative; width:${paper_size}px; height:${paper_size}px; "
-      />
-    `;
+    display_element.innerHTML = '<div class="jspsych-btn-cover" style="position: relative; width:' +
+      paper_size + 'px; height:' + paper_size + 'px; margin: 0 auto;"></div>';
 
     if (trial.trial_duration !== null) {
       jsPsych.pluginAPI.setTimeout(function() {
