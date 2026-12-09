@@ -95,15 +95,19 @@ The paste file writes those two JSON fields (compact, not pretty-printed) plus t
 
 `rt`, `timeRT`, and `missTimeRT` are milliseconds from when the grid was shown to `pointerdown`, measured with `performance.now()`. They are not `Date.now()` at `click`.
 
+The press is accepted on `pointerup`, and only if the finger stayed within 12 pixels. A scroll or a press that slides off does not score, and it does not add to the reaction time. The stored time is still the initial press, not the release. Buttons use `touch-action: none`, so a touch that starts on a cell or button is not a pan. The overlay itself can still scroll.
+
+A second press within 400ms and 36 pixels of a control that has already been removed is ignored. That is the rest of a double-tap, and it must not hit the button that just appeared. Cells stay on the page, so moving to the next square still counts.
+
 That changes the numbers relative to older sessions:
 
 - On a phone that delayed `click` by about 300ms, old RTs included that wait. New RTs do not.
-- On a desktop mouse, `pointerdown` is the button press, so RTs are shorter than click RTs by about the time the button was held.
-- `time_elapsed` is still jsPsych's milliseconds since experiment start (`Date`). Trails scores in `TrailsAB.py` use `time_elapsed`, which still includes the instruction pages and the fullscreen plugin's 1 second delay. Trials now end on pointerdown, so `time_elapsed` no longer includes the old click delay (typically well under a second, and about 300ms on the phones that had the delay).
+- On a desktop mouse, the stored time is the button press. It is shorter than a click RT by about the time the button was held. The trial waits for the release before advancing.
+- `time_elapsed` is still jsPsych's milliseconds since experiment start (`Date`). Trails scores in `TrailsAB.py` use `time_elapsed`, which still includes the instruction pages and the fullscreen plugin's 1 second delay. The trial ends when the tap is accepted, so `time_elapsed` no longer includes the old click delay (typically well under a second, and about 300ms on the phones that had the delay). It does include the brief press duration.
 - Each affected trial also stores `rt_event: "pointerdown"` and `rt_clock: "performance.now"`. Older rows do not have those keys.
 - `set_size`, `accuracy`, `recall`, `stimuli`, `trailsType`, and `trial_type` are unchanged.
 
-Taps use `pointerdown` (with a `touchstart` fallback). The extra `click` browsers fire after a touch is ignored, including the click that would otherwise hit the next screen. `touch-action: manipulation` is set on the overlay and the grid so double-tap zoom does not add a delay. Buttons are not `onclick` attributes on divs.
+The extra `click` browsers fire after a touch is ignored, including the click that would otherwise hit the next screen. `touch-action: manipulation` on the overlay turns off double-tap zoom. Buttons are not `onclick` attributes on divs.
 
 The fullscreen plugin still runs. iPhone has no Fullscreen API, so that trial remains a short pause rather than a real fullscreen change. A rejected `requestFullscreen()` no longer skips the rest of the task. The pause is kept because removing it would shift `time_elapsed` and therefore `GridA_secs` / `GridB_secs`.
 
@@ -115,7 +119,7 @@ npx playwright install webkit chromium
 npm test
 ```
 
-`npm test` checks the embedded-data helper, then runs Playwright against `test/mock-qualtrics.html`. That page stubs `Qualtrics.SurveyEngine` (`setEmbeddedData`) and the question methods `hideNextButton`, `showNextButton`, and `clickNextButton`. Device profiles are iPhone 13 (WebKit) and Pixel 5 (Chromium). The suite completes both trails, a one-trial spatial run (the page sets `window.__TASK_SHORT__`, which survey links must not set), checks that a click does not score and a pointerdown does, and checks the load-failure fallback.
+`npm test` checks the embedded-data helper, then runs Playwright against `test/mock-qualtrics.html`. That page stubs `Qualtrics.SurveyEngine` (`setEmbeddedData`) and the question methods `hideNextButton`, `showNextButton`, and `clickNextButton`. Device profiles are iPhone 13 (WebKit) and Pixel 5 (Chromium). The suite completes both trails, a one-trial spatial run (the page sets `window.__TASK_SHORT__`, which survey links must not set), checks that a click does not score, a press that slides away does not score, and a pointerdown plus pointerup does, and checks the load-failure fallback.
 
 Screenshots from that run are the device captures named `trails-grid-*`, `spatial-recall-*`, and `load-fallback-*`.
 

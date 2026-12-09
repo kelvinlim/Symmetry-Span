@@ -90,14 +90,14 @@ jsPsych.plugins["trails"] = (function() {
       return fastTap ? jsPsych.pluginAPI.now() : Date.now();
     }
 
-    function recordResponse(div, gridIndex) {
+    function recordResponse(div, gridIndex, tapTime) {
       var boxValue = trial.random_order[gridIndex];
       var expectedValue = trial.correct_order[nResponse];
       var expectedGridIndex = trial.random_order.indexOf(expectedValue);
       var gridCoord = indexToCoordinates(gridIndex);
       var expectedGridCoord = indexToCoordinates(expectedGridIndex);
       var distance = coordDistance(gridCoord, expectedGridCoord);
-      var clickTime = responseNow() - startTime;
+      var clickTime = (typeof tapTime === "number" ? tapTime : responseNow()) - startTime;
 
       if (expectedValue === boxValue) {
         nResponse += 1
@@ -110,7 +110,7 @@ jsPsych.plugins["trails"] = (function() {
         timeRT.push(clickTime)
         document.getElementById("message-box").innerText = ""
         if (nResponse === trial.correct_order.length) {
-          after_response()
+          after_response(tapTime)
         }
       } else {
         missBoxValue.push(boxValue)
@@ -167,7 +167,7 @@ jsPsych.plugins["trails"] = (function() {
     for (var c = 0; c < cells.length; c++) {
       (function(cell) {
         var gridIndex = Number(cell.getAttribute("data-choice"));
-        var respond = function() { recordResponse(cell, gridIndex); };
+        var respond = function(e) { recordResponse(cell, gridIndex, e && e.tapTime); };
         if (fastTap) {
           jsPsych.pluginAPI.bindFastTap(cell, respond);
         } else {
@@ -176,9 +176,9 @@ jsPsych.plugins["trails"] = (function() {
       })(cells[c]);
     }
     
-    function after_response() {
-      // measure rt
-      var endTime = responseNow();
+    function after_response(tapTime) {
+      // Same clock as timeRT: the pointerdown that completed the last cell.
+      var endTime = (typeof tapTime === "number") ? tapTime : responseNow();
       var rt = endTime - startTime;
     
       // after a valid response, the stimulus will have the CSS class 'responded'

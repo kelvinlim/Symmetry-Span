@@ -45,6 +45,8 @@ async function tapInstruction(page, times) {
   for (let i = 0; i < times; i++) {
     const button = page.locator("#jspsych-instructions-next");
     await button.waitFor({ state: "visible" });
+    // A double-tap onto a control that just replaced the previous one is ignored.
+    await page.waitForTimeout(450);
     await button.tap();
   }
 }
@@ -78,23 +80,37 @@ test("grid trails loads, responds on pointerdown, and saves decoder JSON", async
     const touchAction = getComputedStyle(cell).touchAction;
     const before = cell.className;
     const tClick = performance.now();
-    cell.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    const afterClick = cell.className;
-    const clickMs = performance.now() - tClick;
-    const tPointer = performance.now();
-    cell.dispatchEvent(new PointerEvent("pointerdown", {
+    const pointer = (type, x, y, id) => new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
-      pointerId: 1,
+      pointerId: id || 1,
       pointerType: "touch",
       isPrimary: true,
-      button: 0
-    }));
+      button: 0,
+      clientX: x,
+      clientY: y
+    });
+    cell.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+    const afterClick = cell.className;
+    const clickMs = performance.now() - tClick;
+    const other = cells.find((node) => node !== cell);
+    other.dispatchEvent(pointer("pointerdown", 80, 80, 2));
+    other.dispatchEvent(pointer("pointermove", 140, 80, 2));
+    other.dispatchEvent(pointer("pointerup", 140, 80, 2));
+    const afterSlide = other.className;
+    const message = document.getElementById("message-box").textContent;
+    const tPointer = performance.now();
+    cell.dispatchEvent(pointer("pointerdown", 40, 40, 1));
+    const afterDown = cell.className;
+    cell.dispatchEvent(pointer("pointerup", 42, 41, 1));
     const afterPointer = cell.className;
     return {
       touchAction: touchAction,
       before: before,
       afterClick: afterClick,
+      afterSlide: afterSlide,
+      message: message,
+      afterDown: afterDown,
       afterPointer: afterPointer,
       clickMs: clickMs,
       pointerMs: performance.now() - tPointer
@@ -102,8 +118,11 @@ test("grid trails loads, responds on pointerdown, and saves decoder JSON", async
   });
 
   expect(probe.missing).toBeFalsy();
-  expect(probe.touchAction).toBe("manipulation");
+  expect(probe.touchAction).toBe("none");
   expect(probe.afterClick).not.toContain("responded");
+  expect(probe.afterSlide).not.toContain("responded");
+  expect(probe.message).toBe("");
+  expect(probe.afterDown).not.toContain("responded");
   expect(probe.afterPointer).toContain("responded");
   expect(probe.pointerMs).toBeLessThan(50);
 
@@ -123,6 +142,7 @@ test("grid trails loads, responds on pointerdown, and saves decoder JSON", async
 
   for (let n = 2; n <= 16; n++) await tapCell(page, String(n));
   await expect(page.getByText("You took")).toBeVisible();
+  await page.waitForTimeout(450);
   await page.locator("#jspsych-instructions-next").tap();
 
   await tapInstruction(page, 4);
@@ -133,6 +153,7 @@ test("grid trails loads, responds on pointerdown, and saves decoder JSON", async
   }
   for (const label of orderB) await tapCell(page, label);
   await expect(page.getByText("You took")).toBeVisible();
+  await page.waitForTimeout(450);
   await page.locator("#jspsych-instructions-next").tap();
 
   await page.waitForFunction(() => window.__nextClicked === true, null, { timeout: 15000 });
@@ -164,6 +185,7 @@ test("spatial span short run saves recall trials the decoder can read", async ({
   await pastFullscreen(page, "skip instructions");
   await page.getByText("skip instructions").tap();
   await expect(page.getByText("main trials")).toBeVisible();
+  await page.waitForTimeout(450);
   await page.locator("#jspsych-instructions-next").tap();
 
   const sequence = [];
@@ -187,6 +209,7 @@ test("spatial span short run saves recall trials the decoder can read", async ({
   }
   await page.locator("#jspsych-html-button-response-button").tap();
   await expect(page.getByText("out of")).toBeVisible();
+  await page.waitForTimeout(450);
   await page.locator("#jspsych-instructions-next").tap();
   await page.waitForFunction(() => window.__nextClicked === true, null, { timeout: 15000 });
 

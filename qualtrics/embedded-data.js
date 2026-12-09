@@ -12,7 +12,7 @@
     "missDistance", "missTimeRT",
     "set_size", "accuracy", "recall", "stimuli", "distance"
   ];
-  var RT_SEMANTICS = "rt, timeRT, and missTimeRT are milliseconds from stimulus onset (performance.now) to pointerdown, not Date.now() at click. time_elapsed is still milliseconds since experiment start (Date), but the trial now ends on pointerdown so it no longer includes the old click delay.";
+  var RT_SEMANTICS = "rt, timeRT, and missTimeRT are milliseconds from stimulus onset (performance.now) to pointerdown, not Date.now() at click. The press counts only if the finger is released within 12px, so a scroll is not a response. time_elapsed is still milliseconds since experiment start (Date). The trial ends when that tap is accepted, so it no longer includes the old click delay.";
 
   function utf8Bytes(str) {
     var bytes = 0;

@@ -121,7 +121,7 @@ jsPsych.plugins["html-button-response"] = (function() {
     for (var i = 0; i < trial.choices.length; i++) {
       (function(el) {
         var choice = el.getAttribute('data-choice'); // don't use dataset for jsdom compatibility
-        var respond = function() { after_response(choice); };
+        var respond = function(e) { after_response(choice, e && e.tapTime); };
         if (fastTap) {
           jsPsych.pluginAPI.bindFastTap(el, respond);
         } else {
@@ -137,10 +137,11 @@ jsPsych.plugins["html-button-response"] = (function() {
     };
 
     // function to handle responses by the subject
-    function after_response(choice) {
+    function after_response(choice, tapTime) {
 
-      // measure rt
-      var end_time = fastTap ? jsPsych.pluginAPI.now() : Date.now();
+      // tapTime is the pointerdown. The handler runs on pointerup, after a
+      // scroll has been rejected, so the stored RT does not include the release.
+      var end_time = (typeof tapTime === "number") ? tapTime : (fastTap ? jsPsych.pluginAPI.now() : Date.now());
       var rt = end_time - start_time;
       response.button = choice;
       response.rt = rt;

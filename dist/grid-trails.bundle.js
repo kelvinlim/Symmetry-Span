@@ -2424,9 +2424,8 @@ jsPsych.pluginAPI = (function() {
     return (new Date()).getTime();
   };
 
-  // Clicks that the browser synthesizes after a touch can land on the NEXT
-  // trial, because pointerdown already ended this one. Swallow those clicks.
-  // pointerdown itself is never swallowed, so a fast second tap still counts.
+  // Clicks that the browser synthesizes after a touch can land on the next
+  // trial. Swallow those clicks. The tap itself is accepted on pointerup.
   var suppressClicksUntil = 0;
   var clickSuppressorInstalled = false;
   function installClickSuppressor() {
@@ -2440,30 +2439,106 @@ jsPsych.pluginAPI = (function() {
     }, true);
   }
 
-  // Respond on pointerdown so iOS/WebView click delay is not part of the
-  // reaction time and is not felt as a lag. `handler` is called once per
-  // gesture. A later compatibility click is ignored.
+  var TAP_SLOP_PX = 12;
+  // A second press this close to a control that has already been removed is
+  // the rest of a double-tap, not a new answer. Grid cells stay in the page,
+  // so a fast move to the next square is not treated as a double-tap.
+  var REPEAT_TAP_MS = 400;
+  var REPEAT_TAP_PX = 36;
+  var lastCommittedTap = null;
+
+  function pointOf(e) {
+    return {
+      x: (e && typeof e.clientX === "number") ? e.clientX : 0,
+      y: (e && typeof e.clientY === "number") ? e.clientY : 0
+    };
+  }
+
+  function pointDist(a, b) {
+    var dx = a.x - b.x;
+    var dy = a.y - b.y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function isRepeatOnReplacement(e) {
+    if (!lastCommittedTap || !lastCommittedTap.el) return false;
+    if (typeof document !== "undefined" && document.contains(lastCommittedTap.el)) return false;
+    if (module.now() - lastCommittedTap.time >= REPEAT_TAP_MS) return false;
+    return pointDist(pointOf(e), lastCommittedTap) < REPEAT_TAP_PX;
+  }
+
+  // A tap is pointerdown plus pointerup without leaving a 12px box. The
+  // handler receives { tapTime }, the pointerdown clock, so a scroll or an
+  // abandoned press is not a response and the stored RT is still the press.
   module.bindFastTap = function(el, handler) {
     if (!el || typeof handler !== "function") return;
     installClickSuppressor();
-    function invoke(e) {
-      if (!e) return;
-      if (e.isPrimary === false) return;
-      if (e.pointerType === "mouse" && typeof e.button === "number" && e.button !== 0) return;
-      if (e.cancelable && typeof e.preventDefault === "function") {
-        e.preventDefault();
-      }
+    var gesture = null;
+
+    function commit(g) {
+      lastCommittedTap = { time: g.time, x: g.x, y: g.y, el: el };
       suppressClicksUntil = module.now() + 700;
-      handler(e);
+      handler({ tapTime: g.time, target: el });
     }
+
+    function begin(e) {
+      if (!e || e.isPrimary === false) return;
+      if (e.pointerType === "mouse" && typeof e.button === "number" && e.button !== 0) return;
+      if (isRepeatOnReplacement(e)) {
+        if (e.cancelable && typeof e.preventDefault === "function") e.preventDefault();
+        return;
+      }
+      if (e.cancelable && typeof e.preventDefault === "function") e.preventDefault();
+      var p = pointOf(e);
+      gesture = {
+        id: (typeof e.pointerId === "number") ? e.pointerId : null,
+        x: p.x,
+        y: p.y,
+        time: module.now(),
+        cancelled: false
+      };
+      if (el.setPointerCapture && typeof e.pointerId === "number") {
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+    }
+
+    function move(e) {
+      if (!gesture || gesture.cancelled || !e) return;
+      if (gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      if (pointDist(pointOf(e), gesture) > TAP_SLOP_PX) gesture.cancelled = true;
+    }
+
+    function finish(e) {
+      if (!gesture || !e) return;
+      if (gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      var g = gesture;
+      gesture = null;
+      if (g.cancelled) return;
+      if (pointDist(pointOf(e), g) > TAP_SLOP_PX) return;
+      commit(g);
+    }
+
+    function cancel(e) {
+      if (!gesture) return;
+      if (e && gesture.id !== null && typeof e.pointerId === "number" && e.pointerId !== gesture.id) return;
+      gesture = null;
+    }
+
     if (typeof window.PointerEvent === "function") {
-      el.addEventListener("pointerdown", invoke, { passive: false });
+      el.addEventListener("pointerdown", begin, { passive: false });
+      el.addEventListener("pointermove", move, { passive: true });
+      el.addEventListener("pointerup", finish, { passive: false });
+      el.addEventListener("pointercancel", cancel, false);
     } else {
-      el.addEventListener("touchstart", invoke, { passive: false });
+      el.addEventListener("touchstart", begin, { passive: false });
+      el.addEventListener("touchmove", move, { passive: true });
+      el.addEventListener("touchend", finish, { passive: false });
+      el.addEventListener("touchcancel", cancel, false);
       el.addEventListener("mousedown", function(e) {
         if (module.now() < suppressClicksUntil) return;
-        invoke(e);
+        begin(e);
       });
+      el.addEventListener("mouseup", finish, false);
     }
   };
 
@@ -3037,14 +3112,14 @@ jsPsych.plugins["trails"] = (function() {
       return fastTap ? jsPsych.pluginAPI.now() : Date.now();
     }
 
-    function recordResponse(div, gridIndex) {
+    function recordResponse(div, gridIndex, tapTime) {
       var boxValue = trial.random_order[gridIndex];
       var expectedValue = trial.correct_order[nResponse];
       var expectedGridIndex = trial.random_order.indexOf(expectedValue);
       var gridCoord = indexToCoordinates(gridIndex);
       var expectedGridCoord = indexToCoordinates(expectedGridIndex);
       var distance = coordDistance(gridCoord, expectedGridCoord);
-      var clickTime = responseNow() - startTime;
+      var clickTime = (typeof tapTime === "number" ? tapTime : responseNow()) - startTime;
 
       if (expectedValue === boxValue) {
         nResponse += 1
@@ -3057,7 +3132,7 @@ jsPsych.plugins["trails"] = (function() {
         timeRT.push(clickTime)
         document.getElementById("message-box").innerText = ""
         if (nResponse === trial.correct_order.length) {
-          after_response()
+          after_response(tapTime)
         }
       } else {
         missBoxValue.push(boxValue)
@@ -3114,7 +3189,7 @@ jsPsych.plugins["trails"] = (function() {
     for (var c = 0; c < cells.length; c++) {
       (function(cell) {
         var gridIndex = Number(cell.getAttribute("data-choice"));
-        var respond = function() { recordResponse(cell, gridIndex); };
+        var respond = function(e) { recordResponse(cell, gridIndex, e && e.tapTime); };
         if (fastTap) {
           jsPsych.pluginAPI.bindFastTap(cell, respond);
         } else {
@@ -3123,9 +3198,9 @@ jsPsych.plugins["trails"] = (function() {
       })(cells[c]);
     }
     
-    function after_response() {
-      // measure rt
-      var endTime = responseNow();
+    function after_response(tapTime) {
+      // Same clock as timeRT: the pointerdown that completed the last cell.
+      var endTime = (typeof tapTime === "number") ? tapTime : responseNow();
       var rt = endTime - startTime;
     
       // after a valid response, the stimulus will have the CSS class 'responded'

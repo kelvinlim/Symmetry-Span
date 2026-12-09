@@ -20,7 +20,7 @@ var TASK_KIND = "trails";
     "missDistance", "missTimeRT",
     "set_size", "accuracy", "recall", "stimuli", "distance"
   ];
-  var RT_SEMANTICS = "rt, timeRT, and missTimeRT are milliseconds from stimulus onset (performance.now) to pointerdown, not Date.now() at click. time_elapsed is still milliseconds since experiment start (Date), but the trial now ends on pointerdown so it no longer includes the old click delay.";
+  var RT_SEMANTICS = "rt, timeRT, and missTimeRT are milliseconds from stimulus onset (performance.now) to pointerdown, not Date.now() at click. The press counts only if the finger is released within 12px, so a scroll is not a response. time_elapsed is still milliseconds since experiment start (Date). The trial ends when that tap is accepted, so it no longer includes the old click delay.";
 
   function utf8Bytes(str) {
     var bytes = 0;
@@ -208,7 +208,8 @@ function injectCriticalCss() {
     "#display_stage{position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;box-sizing:border-box;",
     "padding:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));",
     "background:#fff;z-index:99999;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:manipulation;}",
-    "#display_stage, .jspsych-btn, .jspsych-btn-grid, .jspsych-btn-numpad, button{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;}",
+    "#display_stage{touch-action:manipulation;}",
+    ".jspsych-btn, .jspsych-btn-grid, .jspsych-btn-numpad, button{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;}",
     ".jspsych-display-element{display:flex;flex-direction:column;min-height:100%;font-family:Arial,sans-serif;font-size:16px;line-height:1.4;outline:none;}",
     ".jspsych-content-wrapper{display:flex;margin:auto;width:100%;}",
     ".jspsych-content{max-width:100%;text-align:center;margin:auto;}",

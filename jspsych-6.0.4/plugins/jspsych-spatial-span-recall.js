@@ -86,7 +86,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
       return fastTap ? jsPsych.pluginAPI.now() : Date.now();
     }
 
-    function recordResponse(data){
+    function recordResponse(data, tapTime){
       var tt = data.getAttribute('id')
       var div = document.getElementById(tt);
       var ttSel = ("#"+tt)
@@ -96,7 +96,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
       recalledGrid.push(data.getAttribute('data-choice'));
       ttArray.push(ttSel)
       divArray.push(div)
-      var clickTime = responseNow() - start_time;
+      var clickTime = (typeof tapTime === "number" ? tapTime : responseNow()) - start_time;
       timeRT.push(clickTime);
     }
 
@@ -160,7 +160,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
     var recallCells = display_element.querySelectorAll(".jspsych-btn-grid");
     for (var r = 0; r < recallCells.length; r++) {
       (function(cell) {
-        var respond = function() { recordResponse(cell); };
+        var respond = function(e) { recordResponse(cell, e && e.tapTime); };
         if (fastTap) {
           jsPsych.pluginAPI.bindFastTap(cell, respond);
         } else {
@@ -177,7 +177,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
 
     start_time = responseNow();
     var continueBtn = display_element.querySelector('#jspsych-html-button-response-button');
-    var finishRecall = function() {
+    var finishRecall = function(e) {
       var acc = 0
       for (var i=0; i<correctGrid.length; i++){
         var id = indexOfArray(correctGrid[i], matrix)
@@ -195,7 +195,7 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
       console.log(Distance)
       choice = 0
       console.log(indexOfArray(correctGrid[1], matrix), recalledGrid[1])
-      after_response(acc);
+      after_response(acc, e && e.tapTime);
     };
     if (fastTap) {
       jsPsych.pluginAPI.bindFastTap(continueBtn, finishRecall);
@@ -212,10 +212,10 @@ jsPsych.plugins["spatial-span-recall"] = (function() {
     //
     // }
     //
-    function after_response(choice) {
+    function after_response(choice, tapTime) {
 
-      // measure rt
-      var end_time = responseNow();
+      // measure rt from the pointerdown that confirmed the recall
+      var end_time = (typeof tapTime === "number") ? tapTime : responseNow();
       var rt = end_time - start_time;
       var choiceRecord = choice;
       response.button = choice;
